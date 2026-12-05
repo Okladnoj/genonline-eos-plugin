@@ -30,11 +30,20 @@ target_include_directories(genonline_eos_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(genonline_eos_core PUBLIC GenOnline::PluginApi)
 
 # The one place with operating system calls. The plugin library and the tests both link it.
+if (WIN32)
+    set(GENONLINE_EOS_PLATFORM_SOURCE platform/platform.cpp)
+else()
+    set(GENONLINE_EOS_PLATFORM_SOURCE platform/platform_posix.cpp)
+endif()
 add_library(genonline_eos_platform STATIC
-    platform/platform.cpp
+    ${GENONLINE_EOS_PLATFORM_SOURCE}
     platform/platform.h)
 target_include_directories(genonline_eos_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_definitions(genonline_eos_platform PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+if (WIN32)
+    target_compile_definitions(genonline_eos_platform PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+else()
+    target_link_libraries(genonline_eos_platform PRIVATE ${CMAKE_DL_LIBS})
+endif()
 
 # Build settings and credentials go into a generated header in the build folder, never into a tracked file.
 set(GENONLINE_EOS_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -74,8 +83,19 @@ foreach(config RELEASE RELWITHDEBINFO MINSIZEREL DEBUG)
 endforeach()
 
 # Release builds keep a PDB outside the staged folder for crash reports.
-target_compile_options(genonline_eos PRIVATE $<$<CONFIG:Release>:/Zi>)
-target_link_options(genonline_eos PRIVATE $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF>)
+if (MSVC)
+    target_compile_options(genonline_eos PRIVATE $<$<CONFIG:Release>:/Zi>)
+    target_link_options(genonline_eos PRIVATE $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF>)
+endif()
+
+# On macOS the library is genonline_eos.dylib without the lib prefix and finds the EOS library in its own folder.
+if (APPLE)
+    set_target_properties(genonline_eos PROPERTIES
+        PREFIX ""
+        SUFFIX ".dylib"
+        BUILD_WITH_INSTALL_RPATH ON
+        INSTALL_RPATH "@loader_path")
+endif()
 
 # Runs on every build: removes stray files from the staged folder and copies the EOS library next to the plugin.
 add_custom_target(genonline_eos_stage
