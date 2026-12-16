@@ -10,11 +10,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# The plugin builds only for Windows x86, the platform the game ships on, with MSVC or clang-cl.
-if (NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4 OR NOT MSVC_CXX_ARCHITECTURE_ID STREQUAL "X86")
-    message(FATAL_ERROR "genonline_eos builds only for Windows x86 with MSVC or clang-cl, but this is ${CMAKE_SYSTEM_NAME} "
-        "with ${CMAKE_SIZEOF_VOID_P} byte pointers and the ${CMAKE_CXX_COMPILER_ID} compiler. Use the win32-msvc or "
-        "win32-clang preset, or the x86 Visual Studio environment.")
+# The plugin builds for Windows x86 with MSVC or clang-cl, the platform the game ships on, and for macOS.
+if (APPLE)
+    if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "genonline_eos builds for macOS only with 64-bit pointers. Use the macos-arm64 preset.")
+    endif()
+elseif (NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4 OR NOT MSVC_CXX_ARCHITECTURE_ID STREQUAL "X86")
+    message(FATAL_ERROR "genonline_eos builds only for Windows x86 with MSVC or clang-cl and for macOS, but this is "
+        "${CMAKE_SYSTEM_NAME} with ${CMAKE_SIZEOF_VOID_P} byte pointers and the ${CMAKE_CXX_COMPILER_ID} compiler. Use "
+        "the win32-msvc, win32-clang or macos-arm64 preset, or the x86 Visual Studio environment.")
 endif()
 
 set(GENONLINE_PLUGIN_SDK_DIR "${CMAKE_SOURCE_DIR}/../genonline-plugin-sdk" CACHE PATH "Folder of the GenOnline plugin SDK")
@@ -42,7 +46,14 @@ include(cmake/EosSdk.cmake)
 
 set(GENONLINE_EOS_STAGE_DIR "${CMAKE_BINARY_DIR}/plugins/genonline_eos")
 
-add_compile_options(/W4 /permissive- /utf-8)
+if (MSVC)
+    add_compile_options(/W4 /permissive- /utf-8)
+else()
+    add_compile_options(-Wall -Wextra)
+    # The plugin library exports only GenOnlinePlugin_GetApi, as the Windows DLL does.
+    set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+    set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+endif()
 
 add_subdirectory(src)
 
