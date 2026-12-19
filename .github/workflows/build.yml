@@ -55,10 +55,9 @@ jobs:
             sdk_digest: sha256:e1c1213489c3d1538a4b32e695f9613f5e462fe78674c4b38dddefad3bd31503
             sdk_zip: eos-sdk-1.20.1.zip
             sdk_zip_sha256: 04cb6e56a2ab4f64b4e016fc5e9fa565ea00bec522836b2bfee36b4335d6a2af
-          # macOS on Apple silicon. Its preset builds with Ninja.
+          # macOS on Apple silicon. Its preset builds with Ninja, which the macos-15 image ships.
           - preset: macos-arm64
             os: macos-15
-            tools: brew install ninja
             eos_sdk_files: Include/eos_sdk.h Bin/libEOSSDK-Mac-Shipping.dylib
             sdk_digest: sha256:e1c1213489c3d1538a4b32e695f9613f5e462fe78674c4b38dddefad3bd31503
             sdk_zip: eos-sdk-1.20.1.zip
@@ -80,10 +79,6 @@ jobs:
           ssh-key: ${{ secrets.SDK_DEPLOY_KEY }}
           path: genonline-plugin-sdk
           persist-credentials: false
-
-      - name: Install the build tools of the preset
-        if: matrix.tools
-        run: ${{ matrix.tools }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
