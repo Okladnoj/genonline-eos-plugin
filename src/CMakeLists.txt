@@ -22,6 +22,8 @@ add_library(genonline_eos_core STATIC
     core/packet_queues.h
     core/peer_registry.cpp
     core/peer_registry.h
+    core/platform_retry.cpp
+    core/platform_retry.h
     core/transport_core.cpp
     core/transport_core.h
     core/transport_rules.cpp

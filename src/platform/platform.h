@@ -21,5 +21,8 @@ void* OpenLibrary(const std::string& path, std::string* error);
 // Finds an exported symbol of a library OpenLibrary returned. Returns null when library is null or the symbol is missing.
 void* FindSymbol(void* library, const char* name);
 
+// True when the process runs under Wine, as under Proton on Linux.
+bool RunsUnderWine();
+
 } // namespace platform
 } // namespace genonline_eos

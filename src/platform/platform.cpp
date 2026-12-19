@@ -93,5 +93,11 @@ void* FindSymbol(void* library, const char* name)
 	return reinterpret_cast<void*>(GetProcAddress(reinterpret_cast<HMODULE>(library), name));
 }
 
+bool RunsUnderWine()
+{
+	const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+	return ntdll != nullptr && GetProcAddress(ntdll, "wine_get_version") != nullptr;
+}
+
 } // namespace platform
 } // namespace genonline_eos

@@ -12,6 +12,7 @@
 #include <eos_version.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <string>
 
@@ -22,6 +23,11 @@ namespace
 {
 
 // GENONLINE_EOS_LOG_P2P=verbose turns on the verbose EOS log of the P2P category only, for diagnosing connections.
+uint64_t NowMs()
+{
+	return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
 bool WantsVerboseP2pLog()
 {
 #if defined(_WIN32)
@@ -106,13 +112,30 @@ int32_t EosRuntime::Start(const Credentials& credentials, const char* productVer
 		return sdkResult;
 	}
 
+	m_credentials = credentials;
+	if (!CreatePlatform())
+	{
+		return GENONLINE_PLUGIN_RESULT_PLATFORM_CREATE_FAILED;
+	}
+	StartModules();
+	if (ModulesWantNewPlatform() && platform::RunsUnderWine())
+	{
+		host.Log(GENONLINE_PLUGIN_LOG_INFO, "Under Wine the Easy Anti-Cheat client may still be loading, so the EOS platform is created again shortly");
+		m_retry.Begin(NowMs());
+	}
+	return GENONLINE_PLUGIN_RESULT_OK;
+}
+
+bool EosRuntime::CreatePlatform()
+{
+	const HostLink& host = Host();
 	EOS_Platform_Options options = {};
 	options.ApiVersion = EOS_PLATFORM_OPTIONS_API_LATEST;
-	options.ProductId = credentials.productId;
-	options.SandboxId = credentials.sandboxId;
-	options.DeploymentId = credentials.deploymentId;
-	options.ClientCredentials.ClientId = credentials.clientId;
-	options.ClientCredentials.ClientSecret = credentials.clientSecret;
+	options.ProductId = m_credentials.productId;
+	options.SandboxId = m_credentials.sandboxId;
+	options.DeploymentId = m_credentials.deploymentId;
+	options.ClientCredentials.ClientId = m_credentials.clientId;
+	options.ClientCredentials.ClientSecret = m_credentials.clientSecret;
 	options.bIsServer = EOS_FALSE;
 	// The game renders with Direct3D 8, which the overlay does not support.
 	options.Flags = EOS_PF_DISABLE_OVERLAY;
@@ -123,17 +146,66 @@ int32_t EosRuntime::Start(const Credentials& credentials, const char* productVer
 	if (m_platform == nullptr)
 	{
 		host.Log(GENONLINE_PLUGIN_LOG_ERROR, "EOS_Platform_Create failed");
-		return GENONLINE_PLUGIN_RESULT_PLATFORM_CREATE_FAILED;
+		return false;
 	}
 	host.Logf(GENONLINE_PLUGIN_LOG_INFO, "EOS platform created with capabilities 0x%x", host.EnabledCapabilities());
+	return true;
+}
 
+void EosRuntime::StartModules()
+{
 	for (RuntimeModule* module : m_modules)
 	{
 		module->Start(m_platform);
 		m_startedModules.push_back(module);
 	}
 	FlushSdkLog();
-	return GENONLINE_PLUGIN_RESULT_OK;
+}
+
+void EosRuntime::StopModules()
+{
+	for (auto it = m_startedModules.rbegin(); it != m_startedModules.rend(); ++it)
+	{
+		(*it)->Stop();
+	}
+	m_startedModules.clear();
+}
+
+bool EosRuntime::ModulesWantNewPlatform() const
+{
+	for (const RuntimeModule* module : m_startedModules)
+	{
+		if (module->WantsNewPlatform())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void EosRuntime::RetryPlatform()
+{
+	const HostLink& host = Host();
+	host.Logf(GENONLINE_PLUGIN_LOG_INFO, "Creating the EOS platform again for the Easy Anti-Cheat client, attempt %d of %d", m_retry.Attempts(), PlatformRetry::kMaxAttempts);
+	StopModules();
+	EOS_Platform_Release(m_platform);
+	m_platform = nullptr;
+	if (!CreatePlatform())
+	{
+		m_retry.Finish();
+		return;
+	}
+	StartModules();
+	if (!ModulesWantNewPlatform())
+	{
+		host.Log(GENONLINE_PLUGIN_LOG_INFO, "The Easy Anti-Cheat client is ready after creating the EOS platform again");
+		m_retry.Finish();
+	}
+	else if (m_retry.Exhausted())
+	{
+		host.Log(GENONLINE_PLUGIN_LOG_WARNING, "The Easy Anti-Cheat client did not load, so anticheat stays off");
+		m_retry.Finish();
+	}
 }
 
 int32_t EosRuntime::InitializeSdk(const char* productVersion)
@@ -179,6 +251,10 @@ int32_t EosRuntime::InitializeSdk(const char* productVersion)
 
 void EosRuntime::Tick()
 {
+	if (m_platform != nullptr && m_retry.Due(NowMs()))
+	{
+		RetryPlatform();
+	}
 	if (m_platform != nullptr)
 	{
 		EOS_Platform_Tick(m_platform);
@@ -192,11 +268,8 @@ void EosRuntime::Tick()
 
 void EosRuntime::Stop()
 {
-	for (auto it = m_startedModules.rbegin(); it != m_startedModules.rend(); ++it)
-	{
-		(*it)->Stop();
-	}
-	m_startedModules.clear();
+	m_retry.Finish();
+	StopModules();
 
 	if (m_platform != nullptr)
 	{

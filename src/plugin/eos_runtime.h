@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/credentials.h"
+#include "core/platform_retry.h"
 
 #include <eos_sdk.h>
 
@@ -43,12 +44,19 @@ private:
 	};
 
 	int32_t InitializeSdk(const char* productVersion);
+	bool CreatePlatform();
+	void StartModules();
+	void StopModules();
+	bool ModulesWantNewPlatform() const;
+	void RetryPlatform();
 	void FlushSdkLog();
 
 	std::vector<RuntimeModule*> m_modules;
 	std::vector<RuntimeModule*> m_startedModules;
 	EOS_HPlatform m_platform = nullptr;
 	SdkOwnership m_sdk = SdkOwnership::None;
+	Credentials m_credentials = {};
+	PlatformRetry m_retry;
 };
 
 } // namespace genonline_eos

@@ -6,6 +6,7 @@
 #include "core/credentials.h"
 #include "core/host_link.h"
 #include "core/log_queue.h"
+#include "core/platform_retry.h"
 
 #include <cstddef>
 #include <cstring>
@@ -371,6 +372,36 @@ TEST_CASE(log_queue_counts_lines_dropped_when_full)
 	CHECK(dropped == 1);
 	queue.Drain(&dropped);
 	CHECK(dropped == 0);
+}
+
+TEST_CASE(platform_retry_runs_each_attempt_one_interval_apart_and_stops_after_the_last)
+{
+	PlatformRetry retry;
+	CHECK(!retry.Due(100000));
+	retry.Begin(1000);
+	CHECK(retry.Armed());
+	CHECK(!retry.Due(1000 + PlatformRetry::kIntervalMs - 1));
+	uint64_t now = 1000;
+	for (int attempt = 1; attempt <= PlatformRetry::kMaxAttempts; ++attempt)
+	{
+		now += PlatformRetry::kIntervalMs;
+		CHECK(retry.Due(now));
+		CHECK(!retry.Due(now));
+		CHECK(retry.Attempts() == attempt);
+	}
+	CHECK(retry.Exhausted());
+	CHECK(!retry.Due(now + 10 * PlatformRetry::kIntervalMs));
+	retry.Finish();
+	CHECK(!retry.Armed());
+}
+
+TEST_CASE(platform_retry_stops_when_finished)
+{
+	PlatformRetry retry;
+	retry.Begin(0);
+	retry.Finish();
+	CHECK(!retry.Due(PlatformRetry::kIntervalMs));
+	CHECK(retry.Attempts() == 0);
 }
 
 int main(int argc, char** argv)

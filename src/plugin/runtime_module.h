@@ -26,6 +26,12 @@ public:
 
 	// Ends every session and connection and removes every notification. No host callback runs after it returns.
 	virtual void Stop() = 0;
+
+	// True when the module misses a part that a platform created later may have.
+	virtual bool WantsNewPlatform() const
+	{
+		return false;
+	}
 };
 
 } // namespace genonline_eos

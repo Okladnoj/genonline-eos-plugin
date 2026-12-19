@@ -126,6 +126,11 @@ public:
 		m_core.SetLocalProductUserId(ProductUserIdText(SignedInProductUser()));
 	}
 
+	bool WantsNewPlatform() const override
+	{
+		return Host().IsEnabled(GENONLINE_PLUGIN_CAP_ANTICHEAT) && !m_usable;
+	}
+
 	void Stop() override
 	{
 		m_core.Reset();
