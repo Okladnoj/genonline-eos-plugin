@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # macOS, 64-bit, with Clang.
 
-if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "The macos profile builds genonline_eos only with 64-bit pointers, but this build has "
-        "${CMAKE_SIZEOF_VOID_P} byte pointers. Use the macos-arm64 preset.")
+if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "The macos profile builds genonline_eos only for 64-bit with Clang, but this build has "
+        "${CMAKE_SIZEOF_VOID_P} byte pointers and the ${CMAKE_CXX_COMPILER_ID} compiler. Use the macos-arm64 preset.")
 endif()
 
 genonline_platform_use(Platform Dlopen)
